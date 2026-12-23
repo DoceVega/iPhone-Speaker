@@ -11,9 +11,11 @@ typedef struct { double at; int len; uint8_t d[PS_MAX_PACKET]; } pkt;
 static double rnd(void) { return rand() / (RAND_MAX + 1.0); }
 
 static ps_stats run(const char *name, double seconds, double block_ms, double jitter_ms,
-                    double loss, double spike_every, double spike_ms, double drift_ppm, int red) {
+                    double loss, double spike_every, double spike_ms, double drift_ppm, int red, double floor_ms) {
     static pkt q[4096]; int head = 0, tail = 0;
     ps_receiver *r = ps_receiver_new();
+    ps_receiver_set_floor(r, (float)floor_ms);
+    head = tail = 0;
     ps_packetizer z; ps_packetizer_init(&z, 7, red);
     double send_t = block_ms / 1000, out_t = 0, last_at = 0, max_step = 0, prev = 0;
     uint64_t sample = 0; int block = (int)(block_ms * 48 + .5);
@@ -60,20 +62,25 @@ static ps_stats run(const char *name, double seconds, double block_ms, double ji
 
 int main(void) {
     srand(1);
-    ps_stats a = run("clean, 10ms capture", 120, 10, 0.5, 0, 0, 0, 0, 1);
-    ps_stats b = run("clean, 3ms capture", 120, 3, 0.5, 0, 0, 0, 0, 1);
-    ps_stats c = run("jitter 8ms", 120, 10, 8, 0, 0, 0, 0, 1);
-    ps_stats d = run("1% loss, redundancy", 120, 10, 2, 0.01, 0, 0, 0, 1);
-    ps_stats e = run("1% loss, no redundancy", 120, 10, 2, 0.01, 0, 0, 0, 0);
-    ps_stats f = run("80ms spike every 7s", 120, 10, 2, 0, 7, 80, 0, 1);
-    ps_stats g = run("drift +100ppm", 300, 10, 1, 0, 0, 0, 100, 1);
-    ps_stats h = run("drift -100ppm", 300, 10, 1, 0, 0, 0, -100, 1);
+    ps_stats a = run("clean, 10ms capture", 120, 10, 0.5, 0, 0, 0, 0, 1, 3);
+    ps_stats b = run("clean, 3ms capture", 120, 3, 0.5, 0, 0, 0, 0, 1, 3);
+    ps_stats c = run("jitter 8ms", 120, 10, 8, 0, 0, 0, 0, 1, 3);
+    ps_stats d = run("1% loss, redundancy", 120, 10, 2, 0.01, 0, 0, 0, 1, 3);
+    ps_stats e = run("1% loss, no redundancy", 120, 10, 2, 0.01, 0, 0, 0, 0, 3);
+    ps_stats f = run("80ms spike every 7s", 120, 10, 2, 0, 7, 80, 0, 1, 3);
+    ps_stats g = run("drift +100ppm", 300, 10, 1, 0, 0, 0, 100, 1, 3);
+    ps_stats h = run("drift -100ppm", 300, 10, 1, 0, 0, 0, -100, 1, 3);
     assert(a.underruns == 0 && a.concealed_frames == 0);
     assert(b.underruns == 0 && b.headroom_ms < 8);
     assert(c.underruns < 20);
     assert(d.concealed_frames * 2 < e.concealed_frames);
     assert(f.margin_ms < 10);       /* long stalls must not inflate latency */
     assert(g.underruns == 0 && g.skips == 0 && h.underruns < 3);
+    /* Uneven Wi-Fi: a short 18 ms hiccup every 3 s. A higher floor must ride it out. */
+    ps_stats thin = run("hiccups, lowest floor", 120, 10, 2, 0, 3, 18, 0, 1, 3);
+    ps_stats mid = run("hiccups, balanced", 120, 10, 2, 0, 3, 18, 0, 1, 8);
+    ps_stats safe = run("hiccups, safe", 120, 10, 2, 0, 3, 18, 0, 1, 20);
+    assert(mid.concealed_frames <= thin.concealed_frames + 480 && safe.concealed_frames == 0);
     puts("all simulations passed");
     return 0;
 }

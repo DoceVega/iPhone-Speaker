@@ -12,10 +12,11 @@ final class Player: ObservableObject {
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
 
-    func start(ip: String, keepAwake: Bool, rawMode: Bool) {
+    func start(ip: String, keepAwake: Bool, rawMode: Bool, bufferMs: Double) {
         stop()
         guard let rx = ps_receiver_new() else { return }
         receiver = rx
+        ps_receiver_set_floor(rx, Float(bufferMs))
         guard let link = ps_net_start(rx, ip.trimmingCharacters(in: .whitespaces), keepAwake ? 10 : 500) else {
             status = "That IP address is not valid"
             stop(keepStatus: true)

@@ -141,6 +141,7 @@ static void capture(IMMDeviceEnumerator* en, const Options& opt) {
     uint8_t packet[PS_MAX_PACKET];
     ULONGLONG checked = GetTickCount64();
     UINT32 biggest = 0;
+    unsigned glitches = 0, packets = 0;
     while (SUCCEEDED(hr) && !g_quit) {
         WaitForSingleObject(ev, 20);
         UINT32 next = 0;
@@ -151,6 +152,9 @@ static void capture(IMMDeviceEnumerator* en, const Options& opt) {
                 biggest = frames;
                 printf("Capture block: %.1f ms\n", frames * 1000.0 / PS_RATE);
             }
+            // Windows flags a gap in what it handed us: a crackle that starts on the PC.
+            if ((flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) && packets++ > 0)
+                printf("PC capture glitch #%u\n", ++glitches);
             const float* in = (const float*)data;
             sockaddr_in peer;
             { std::lock_guard<std::mutex> hold(g_peerLock); peer = g_peer; }

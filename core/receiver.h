@@ -15,6 +15,8 @@ typedef struct {
 
 ps_receiver *ps_receiver_new(void);
 void ps_receiver_free(ps_receiver *r);
+/* Lowest safety margin the buffer may shrink to. Call before playback starts. */
+void ps_receiver_set_floor(ps_receiver *r, float ms);
 /* Network thread. */
 void ps_receiver_packet(ps_receiver *r, const uint8_t *data, int len);
 /* Audio thread: fills n frames of non-interleaved float stereo. */

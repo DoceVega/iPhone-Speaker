@@ -22,6 +22,7 @@
 
 #define MARGIN_START 480.0           /* 10 ms */
 #define MARGIN_MIN   144.0           /*  3 ms */
+#define MARGIN_DEFAULT_FLOOR 384.0   /*  8 ms: room for the redundant copy to arrive */
 #define MARGIN_MAX   2880.0          /* 60 ms */
 #define SKIP_EXCESS  960.0           /* more than 20 ms of extra latency: jump */
 #define FADE 96                      /* 2 ms crossfade */
@@ -38,7 +39,7 @@ struct ps_receiver {
     uint32_t rgen;
     int started;
     uint64_t ipos;
-    double frac, rate, margin;
+    double frac, rate, margin, floor;
     double bucket[BUCKETS];
     int bucket_i, bucket_fill, buckets_valid;
     float hist[HIST][2];
@@ -53,10 +54,16 @@ struct ps_receiver {
 
 ps_receiver *ps_receiver_new(void) {
     ps_receiver *r = (ps_receiver *)calloc(1, sizeof *r);
-    if (r) { r->margin = MARGIN_START; r->rate = 1.0; }
+    if (r) { r->margin = MARGIN_START; r->floor = MARGIN_DEFAULT_FLOOR; r->rate = 1.0; }
     return r;
 }
 void ps_receiver_free(ps_receiver *r) { free(r); }
+
+void ps_receiver_set_floor(ps_receiver *r, float ms) {
+    double f = ms * (PS_RATE / 1000.0);
+    r->floor = f < MARGIN_MIN ? MARGIN_MIN : f > MARGIN_MAX ? MARGIN_MAX : f;
+    if (r->margin < r->floor) r->margin = r->floor;
+}
 
 static uint64_t make_tag(uint32_t gen, uint64_t pos) {
     return ((uint64_t)(gen & 0xffff) << 48) | (pos + 1);
@@ -153,8 +160,8 @@ static void control(ps_receiver *r, double head, int n, uint64_t end) {
     int count = r->buckets_valid + 1;
     for (int i = 0; i < count; i++) if (r->bucket[i] < low) low = r->bucket[i];
 
-    r->margin -= n * (24.0 / PS_RATE);               /* shrink 0.5 ms per calm second */
-    if (r->margin < MARGIN_MIN) r->margin = MARGIN_MIN;
+    r->margin -= n * (4.8 / PS_RATE);                /* shrink 0.1 ms per calm second */
+    if (r->margin < r->floor) r->margin = r->floor;
 
     double err = low - r->margin;
     if (r->buckets_valid == BUCKETS - 1 && err > SKIP_EXCESS) {
