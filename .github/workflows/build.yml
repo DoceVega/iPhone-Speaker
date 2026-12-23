@@ -1,0 +1,41 @@
+name: Build
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test-and-windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Simulated network and UDP tests
+        run: |
+          gcc -O2 -std=c11 -D_GNU_SOURCE core/receiver.c tests/sim.c -lm -o sim && ./sim
+          gcc -O2 -std=c11 -D_GNU_SOURCE core/receiver.c core/net.c tests/net_test.c -lm -lpthread -o net && ./net
+      - name: Build Windows sender
+        run: |
+          python3 -m venv venv && ./venv/bin/pip install -q ziglang
+          ./venv/bin/python -m ziglang c++ -target x86_64-windows-gnu -std=c++17 -O2 pc/sender.cpp \
+            -o PhoneSpeaker.exe -lws2_32 -lole32 -lavrt -lqwave
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneSpeaker-windows
+          path: PhoneSpeaker.exe
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned IPA
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+          xcodebuild archive -project PhoneSpeaker.xcodeproj -scheme PhoneSpeaker -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath ../build/app.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          cd .. && mkdir Payload && cp -R build/app.xcarchive/Products/Applications/PhoneSpeaker.app Payload/
+          zip -qry PhoneSpeaker.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneSpeaker-ipa
+          path: PhoneSpeaker.ipa
+          if-no-files-found: error

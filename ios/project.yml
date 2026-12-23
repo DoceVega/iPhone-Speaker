@@ -1,0 +1,26 @@
+name: PhoneSpeaker
+options:
+  bundleIdPrefix: com.docevega
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  PhoneSpeaker:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - path: ../core
+    info:
+      path: Info.plist
+      properties:
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        NSLocalNetworkUsageDescription: Receives your PC's audio over Wi-Fi.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Bridge.h
+        HEADER_SEARCH_PATHS: $(SRCROOT)/../core
+        TARGETED_DEVICE_FAMILY: "1"
+        GCC_OPTIMIZATION_LEVEL: "3"
